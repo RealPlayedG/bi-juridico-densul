@@ -99,7 +99,7 @@ const cuPill=c=>{const s=custaSt(c);return `<span class="cu ${s}">${s==='proxima
 // Pedido de baixa (comprovante enviado pelo financeiro da loja)
 const baixaTag=c=>c.pago?'':c.baixa_status==='pendente'?`<span class="cu bx">${icon('hourglass')}Baixa solicitada</span>`:c.baixa_status==='recusada'?`<span class="cu bx-r">Baixa recusada</span>`:'';
 const podePedirBaixa=c=>!c.pago&&!canF&&c.baixa_status!=='pendente'; // quem não dá baixa direto pede a baixa
-const baixasPend=()=>canF?custasVis().filter(c=>!c.pago&&c.baixa_status==='pendente'):[];
+const baixasPend=()=>canF?custasVis().filter(c=>!c.pago&&c.baixa_status==='pendente').sort((x,y)=>String(x.baixa_em)<String(y.baixa_em)?-1:1):[];
 function quando(d){if(!d)return '';if(d===HOJE)return 'hoje';if(d===addDays(HOJE,1))return 'amanhã';const n=Math.round((new Date(d)-new Date(HOJE))/864e5);if(n>0&&n<7)return `em ${n} dias`;return brDate(d)}
 const custasVis=()=>{PMreset();return C.filter(c=>{const p=proc(c.processo_id);return p&&vis(p)})};
 function PMreset(){for(const k in PM)delete PM[k]}
@@ -184,6 +184,8 @@ function painel(){
   const at=atencao();
   let h=`<div class="ph"><div><h1>${filtroAtivo()?esc(filtroNome()):'Visão geral'}</h1><p>${isLeitura?`${cob.length} cobranças`:`${cob.length} cobranças e ${div.length} processos diversos`}</p></div><div class="ph-actions">${canJ?`<button class="btn primary" data-act="novo">${icon('plus')}Novo processo</button>`:''}</div></div>`;
   const pa=pendAut();
+  const bxp=baixasPend();  // pedidos de baixa de custa enviados pelo financeiro das lojas
+  if(bxp.length){const c=bxp[0],pp=proc(c.processo_id);h+=`<button class="strip warn" ${bxp.length===1?`data-ver-baixa="${c.id}"`:'data-page="custas" data-cfgo="baixas"'}>${icon('badge-check')}<span><b>${bxp.length} ${bxp.length===1?'baixa de custa aguardando sua conferência':'baixas de custa aguardando sua conferência'}</b><small>${bxp.length===1?`${esc(parteNome(pp))} · enviada por ${esc(c.baixa_por||'')}`:`Mais antiga: ${esc(parteNome(pp))} · enviada por ${esc(c.baixa_por||'')}`}</small></span><em>Conferir${icon('chevron-right')}</em></button>`}
   if(pa.length)h+=`<button class="strip warn" data-goaut="1">${icon('shield-check')}<span><b>${pa.length} ${pa.length===1?'cobrança aguardando':'cobranças aguardando'} sua autorização</b><small>Lançada${pa.length>1?'s':''} pelo jurídico e ainda fora dos totais</small></span><em>Ver${icon('chevron-right')}</em></button>`;
   const apT=audProx().filter(audTrab);
   if(apT.length){const a=apT[0],pp=proc(a.processo_id);h+=`<button class="strip trab" data-page="custas" data-cfgo="aud">${icon('alert-octagon')}<span><b>${apT.length===1?'Audiência trabalhista':apT.length+' audiências trabalhistas'} ${apT.length===1?quando(a.data)+audHora(a):'nos próximos '+DIAS_TRAB+' dias'}</b><small>${esc(parteNome(pp))} · ${esc(pp.loja||'sem loja')}${apT.length>1?' · próxima '+quando(a.data)+audHora(a):''}</small></span><em>Ver agenda${icon('chevron-right')}</em></button>`}
