@@ -129,6 +129,12 @@ custas = Table(
     Column("criado_por", String(120), default=""),
     Column("criado_em", DateTime, default=agora),
     Column("excluido", Boolean, default=False),
+    # pedido de baixa enviado pelo link de visualização (financeiro da loja manda o comprovante)
+    Column("baixa_status", String(12), default=""),         # '' | pendente | recusada
+    Column("baixa_por", String(160), default=""),
+    Column("baixa_em", DateTime),
+    Column("baixa_obs", Text, default=""),
+    Column("baixa_motivo", Text, default=""),               # motivo da recusa
 )
 
 pagamentos = Table(  # recebimentos do cliente (entrada, parcelas). A soma vai para processos.valor_pago
@@ -270,6 +276,11 @@ COLUNAS_NOVAS = [  # (tabela, coluna, tipo SQL): criadas sozinhas na subida, em 
     ("lojas", "codigo", "VARCHAR(20) DEFAULT ''"),
     ("processos", "rateio", "TEXT DEFAULT ''"),
     ("usuarios", "foto", "VARCHAR(80) DEFAULT ''"),
+    ("custas", "baixa_status", "VARCHAR(12) DEFAULT ''"),
+    ("custas", "baixa_por", "VARCHAR(160) DEFAULT ''"),
+    ("custas", "baixa_em", "TIMESTAMP"),
+    ("custas", "baixa_obs", "TEXT DEFAULT ''"),
+    ("custas", "baixa_motivo", "TEXT DEFAULT ''"),
     ("audiencias", "finalizada", "BOOLEAN DEFAULT FALSE"),
     ("audiencias", "finalizada_em", "TIMESTAMP"),
     ("audiencias", "finalizada_por", "VARCHAR(120) DEFAULT ''"),

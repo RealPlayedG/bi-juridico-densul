@@ -92,6 +92,16 @@ o histórico só dele. Para isso funcionar, **cada pessoa precisa ter o próprio
   (as listas de status das abas são diferentes) e um andamento registra a mudança com o status, tipo de ação e teor antigos.
 - Indo para Cobrança, quem não autoriza deixa o processo aguardando a autorização, como num cadastro novo.
 
+## Pedido de baixa de custa (financeiro das lojas)
+
+- Quem não dá baixa direto (link de visualização ou perfil sem o financeiro) vê **Enviar comprovante** nas custas em aberto,
+  na Agenda e no processo. Informa o nome e a loja (pelo link), anexa o comprovante (PDF ou foto, até 3) e uma observação.
+- A custa fica com a etiqueta "Baixa solicitada". Para o financeiro/administrador aparece no sino, no filtro
+  "Baixas para conferir" da Agenda e na custa, com **Confirmar baixa** (custa paga) ou **Recusar** (com motivo, que quem
+  enviou vê). Tudo fica no histórico com o nome de quem pediu e quem respondeu.
+- Pelo link de visualização essa é a única ação permitida (ROTAS_VISITANTE em app.py); o comprovante enviado não fica
+  visível para quem só visualiza.
+
 ## Janela do processo
 
 - Resumo fixo no topo (status, loja, código, CNPJ, dívida/acordo/pago, próxima custa e próxima audiência) e abas:

@@ -525,3 +525,17 @@ button.sm-card:hover,button.sm-card[aria-expanded="true"]{background:color-mix(i
 /* no computador o perfil fica só na barra lateral; no celular continua no topo */
 @media (min-width:901px){#profile{display:none}}
 @media (max-width:900px){.side-me{display:none}}
+
+/* Pedido de baixa de custa (comprovante enviado pelo financeiro da loja) */
+.cu.bx{display:inline-flex;align-items:center;gap:4px;background:var(--nt-soft);color:var(--nt);margin-left:4px}
+.cu.bx svg{width:11px;height:11px}
+.cu.bx-r{background:var(--neg-soft);color:var(--neg);margin-left:4px}
+.bx-box{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;border:1px solid var(--nt);background:var(--nt-soft);border-radius:10px;padding:10px 12px;margin-top:8px}
+.bx-box>svg{width:16px;height:16px;color:var(--nt);flex:none;margin-top:2px}
+.bx-box>div{flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px}
+.bx-box b{font-size:13px}
+.bx-box small{font-size:12px;color:var(--muted)}
+.bx-box.rec{border-color:var(--neg);background:var(--neg-soft)}
+.bx-box.rec>svg{color:var(--neg)}
+.bx-acts{display:flex;gap:8px;align-items:center;flex-wrap:nowrap;align-self:center}
+.aud-fin input:not([type=file]){width:100%}

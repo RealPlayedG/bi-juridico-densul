@@ -231,6 +231,9 @@ def lojas_de(u):
     return [x for x in (u.get("lojas") or "").split("|") if x]
 
 
+ROTAS_VISITANTE = {"api_solicitar_baixa"}  # únicas ações permitidas pelo link de visualização
+
+
 def pode(acao, u=None):
     u = u or eu()
     p = u["perfil"]
@@ -281,7 +284,7 @@ def logado(f):
             tok = _token_apresentacao()
             if tok and hmac.compare_digest(session["apresentacao"], tok):
                 request._eu = dict(VISITANTE)
-                if request.method in ("POST", "DELETE"):
+                if request.method in ("POST", "DELETE") and request.endpoint not in ROTAS_VISITANTE:
                     return jsonify(erro="Este é um link só de visualização."), 403
                 return f(*a, **k)
             session.clear()  # link trocado ou desativado
@@ -958,9 +961,77 @@ def api_pagar_custa(cid):
     pago = bool(corpo().get("pago", True))
     with engine.begin() as c:
         cu = _custa(c, cid)
-        c.execute(update(custas).where(custas.c.id == cid).values(pago=pago, pago_em=agora() if pago else None, pago_por=eu()["nome"] if pago else ""))
+        c.execute(update(custas).where(custas.c.id == cid).values(pago=pago, pago_em=agora() if pago else None, pago_por=eu()["nome"] if pago else "",
+                                                                  **({"baixa_status": ""} if pago else {})))
         registrar(c, eu(), "Custa paga" if pago else "Pagamento de custa desfeito", cu["processo_id"],
                   {"tipo": cu["tipo"], "valor": cu["valor"], "vencimento": cu["vencimento"]})
+    return jsonify(ok=True)
+
+
+@app.post("/api/custas/<int:cid>/solicitar-baixa")
+@logado
+def api_solicitar_baixa(cid):
+    """Financeiro da loja (pelo link de visualização ou logado) anexa o comprovante e pede a baixa da custa.
+    A custa só fica paga quando o financeiro/administrador confirmar."""
+    leitura = eu()["perfil"] == "leitura"
+    nome = re.sub(r"\s+", " ", str(request.form.get("nome", ""))).strip()[:80] if leitura else eu()["nome"]
+    obs = str(request.form.get("obs", "")).strip()[:500]
+    if leitura and len(nome) < 3:
+        return jsonify(erro="Escreva seu nome para a gente saber quem enviou."), 400
+    arqs = [a for a in request.files.getlist("arquivo") if a and a.filename][:3]
+    if not arqs:
+        return jsonify(erro="Anexe o comprovante."), 400
+    for a in arqs:
+        if os.path.splitext(a.filename)[1].lower() not in (".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic"):
+            return jsonify(erro=f'"{a.filename}": envie PDF ou foto do comprovante.'), 400
+    quem = {"usuario": "visitante", "nome": f"{nome} (link de visualização)"} if leitura else eu()
+    with engine.begin() as c:
+        cu = _custa(c, cid)
+        p = linha(c.execute(select(processos).where(processos.c.id == cu["processo_id"])).first())
+        if leitura and (p["tipo"] != "cobranca" or p.get("autorizacao")):
+            abort(404)
+        if cu["pago"]:
+            return jsonify(erro="Essa custa já está paga."), 409
+        if cu.get("baixa_status") == "pendente":
+            return jsonify(erro="Já tem um pedido de baixa aguardando confirmação para essa custa."), 409
+        marca = int(time.time())
+        nomes = []
+        for i, a in enumerate(arqs, start=1):
+            base, ext = os.path.splitext(a.filename)
+            arquivo = secure_filename(f"{p['id']}_{marca}_b{i}_{base[:60]}{ext.lower()}") or f"{p['id']}_{marca}_b{i}{ext.lower()}"
+            a.save(os.path.join(PASTA_ANEXOS, arquivo))
+            c.execute(insert(anexos).values(processo_id=p["id"], custa_id=cid, categoria="Comprovante", nome=a.filename[:255], arquivo=arquivo,
+                                            link="", por=quem["nome"], em=agora(), excluido=False))
+            nomes.append(a.filename)
+        c.execute(update(custas).where(custas.c.id == cid).values(baixa_status="pendente", baixa_por=quem["nome"], baixa_em=agora(),
+                                                                  baixa_obs=obs, baixa_motivo=""))
+        registrar(c, quem, "Baixa de custa solicitada", p["id"], {"tipo": cu["tipo"], "vencimento": cu["vencimento"],
+                                                                  "comprovante": nomes, "observacao": obs or None})
+    return jsonify(ok=True)
+
+
+@app.post("/api/custas/<int:cid>/baixa")
+@logado
+@so("editar_financeiro")
+def api_responder_baixa(cid):
+    """Confirma (custa paga) ou recusa (com motivo) o pedido de baixa."""
+    d = corpo()
+    acao, motivo = d.get("acao"), str(d.get("motivo", "")).strip()[:500]
+    with engine.begin() as c:
+        cu = _custa(c, cid)
+        if cu.get("baixa_status") != "pendente":
+            return jsonify(erro="Esse pedido de baixa já foi respondido."), 409
+        if acao == "confirmar":
+            c.execute(update(custas).where(custas.c.id == cid).values(pago=True, pago_em=agora(), pago_por=eu()["nome"], baixa_status=""))
+            registrar(c, eu(), "Baixa de custa confirmada", cu["processo_id"], {"tipo": cu["tipo"], "vencimento": cu["vencimento"], "pedido_por": cu["baixa_por"]})
+        elif acao == "recusar":
+            if not motivo:
+                return jsonify(erro="Escreva o motivo da recusa (aparece para quem enviou)."), 400
+            c.execute(update(custas).where(custas.c.id == cid).values(baixa_status="recusada", baixa_motivo=motivo))
+            registrar(c, eu(), "Baixa de custa recusada", cu["processo_id"], {"tipo": cu["tipo"], "vencimento": cu["vencimento"],
+                                                                              "pedido_por": cu["baixa_por"], "motivo": motivo})
+        else:
+            return jsonify(erro="Ação inválida."), 400
     return jsonify(ok=True)
 
 

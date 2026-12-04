@@ -95,7 +95,11 @@ function custaSt(c){
   return 'aberta';
 }
 const CU_NOME={paga:'Paga',vencida:'Vencida',hoje:'Vence hoje',proxima:'Vence logo',aberta:'A pagar',semdata:'Sem vencimento'};
-const cuPill=c=>{const s=custaSt(c);return `<span class="cu ${s}">${s==='proxima'?'Vence '+quando(c.vencimento):CU_NOME[s]}</span>`};
+const cuPill=c=>{const s=custaSt(c);return `<span class="cu ${s}">${s==='proxima'?'Vence '+quando(c.vencimento):CU_NOME[s]}</span>`+baixaTag(c)};
+// Pedido de baixa (comprovante enviado pelo financeiro da loja)
+const baixaTag=c=>c.pago?'':c.baixa_status==='pendente'?`<span class="cu bx">${icon('hourglass')}Baixa solicitada</span>`:c.baixa_status==='recusada'?`<span class="cu bx-r">Baixa recusada</span>`:'';
+const podePedirBaixa=c=>!c.pago&&!canF&&c.baixa_status!=='pendente'; // quem não dá baixa direto pede a baixa
+const baixasPend=()=>canF?custasVis().filter(c=>!c.pago&&c.baixa_status==='pendente'):[];
 function quando(d){if(!d)return '';if(d===HOJE)return 'hoje';if(d===addDays(HOJE,1))return 'amanhã';const n=Math.round((new Date(d)-new Date(HOJE))/864e5);if(n>0&&n<7)return `em ${n} dias`;return brDate(d)}
 const custasVis=()=>{PMreset();return C.filter(c=>{const p=proc(c.processo_id);return p&&vis(p)})};
 function PMreset(){for(const k in PM)delete PM[k]}
@@ -128,6 +132,7 @@ function renderShell(){
 function avisos(){
   if(!LOADED)return [];
   const out=[];
+  baixasPend().forEach(c=>{const p=proc(c.processo_id);out.push({k:`b${c.id}-${c.baixa_em}`,tipo:'bx',ic:'badge-check',cls:'rem',t:'Baixa de custa para conferir',sub:`${parteNome(p)} · ${c.baixa_por||''}`,pid:p.id,ord:'0'})});
   pendAut().forEach(p=>out.push({k:`p${p.id}`,tipo:'pend',ic:'shield-check',cls:'rem',t:`Cobrança aguardando sua autorização`,sub:`${parteNome(p)} · ${p.loja||'sem loja'}`,pid:p.id,ord:'0'}));
   audProx().forEach(a=>{const p=proc(a.processo_id),tr=isTrab(p);out.push({k:`a${a.id}-${a.data}-${a.hora}`,tipo:'aud',ic:tr?'alert-octagon':'gavel',cls:tr||a.data===HOJE?'late':'rem',t:`${tr?'TRABALHISTA: ':''}Audiência ${a.tipo.toLowerCase()} ${quando(a.data)}${audHora(a)}`,sub:`${parteNome(p)} · ${p.loja||'sem loja'}`,pid:p.id,ord:(tr?'0':'1')+a.data+a.hora})});
   atencao().forEach(c=>{const p=proc(c.processo_id),st=custaSt(c);out.push({k:`c${c.id}-${c.vencimento}`,tipo:'cus',ic:st==='proxima'?'calendar-clock':'alert-triangle',cls:st==='proxima'?'rem':'late',t:`Custa ${c.tipo.toLowerCase()} ${st==='vencida'?'vencida em '+brDate(c.vencimento):'vence '+quando(c.vencimento)}${c.valor?' · '+fmt(c.valor):''}`,sub:`${parteNome(p)} · ${p.loja||'sem loja'}`,pid:p.id,ord:'2'+c.vencimento})});
@@ -286,7 +291,7 @@ function aRow(a,compacto){
 function cRow(c,compacto){
   const p=proc(c.processo_id),d=c.vencimento?dParts(c.vencimento):null;
   if(compacto)return `<div class="urow clickable" data-open="${p.id}"><div class="datebox">${d?`<b>${d.d}</b><small>${MES3[d.m]}</small>`:'<b>–</b>'}</div><div class="t"><b>${esc(parteNome(p))}</b><small>${esc(c.tipo)} · ${esc(p.loja||'sem loja')} ${cuPill(c)}</small></div><div class="v num">${c.valor?fmt(c.valor):''}</div></div>`;
-  return `<div class="crow"><div class="datebox">${d?`<b>${d.d}</b><small>${MES3[d.m]}</small>`:'<b>–</b>'}</div><div class="t" data-open="${p.id}"><b>${esc(parteNome(p))}</b><small>Custa ${esc(c.tipo.toLowerCase())}${c.descricao?' · '+esc(c.descricao):''} · ${esc(p.loja||'sem loja')} ${cuPill(c)}</small></div><div class="v num">${c.valor?fmt(c.valor):'<span class="muted">sem valor</span>'}</div><div class="acts">${c.boleto_url&&!c.pago?`<a class="btn sm" href="${esc(c.boleto_url)}" target="_blank" rel="noopener" title="Abrir boleto">${icon('file-text')}Boleto</a>`:''}${canF&&!c.pago?`<button class="btn sm primary" data-pagar="${c.id}">${icon('check')}Paga</button>`:''}</div></div>`;
+  return `<div class="crow"><div class="datebox">${d?`<b>${d.d}</b><small>${MES3[d.m]}</small>`:'<b>–</b>'}</div><div class="t" data-open="${p.id}"><b>${esc(parteNome(p))}</b><small>Custa ${esc(c.tipo.toLowerCase())}${c.descricao?' · '+esc(c.descricao):''} · ${esc(p.loja||'sem loja')} ${cuPill(c)}</small></div><div class="v num">${c.valor?fmt(c.valor):'<span class="muted">sem valor</span>'}</div><div class="acts">${c.boleto_url&&!c.pago?`<a class="btn sm" href="${esc(c.boleto_url)}" target="_blank" rel="noopener" title="Abrir boleto">${icon('file-text')}Boleto</a>`:''}${canF&&!c.pago?(c.baixa_status==='pendente'?`<button class="btn sm primary" data-ver-baixa="${c.id}">${icon('badge-check')}Conferir baixa</button>`:`<button class="btn sm primary" data-pagar="${c.id}">${icon('check')}Paga</button>`):''}${podePedirBaixa(c)?`<button class="btn sm primary" data-baixa="${c.id}">${icon('upload')}Enviar comprovante</button>`:''}</div></div>`;
 }
 
 /* ================= Gráficos ================= */
@@ -378,9 +383,10 @@ function pgCustas(){
   const tools=`<div class="ag-bar">${mseg('cv',[['lista','Lista','list'],['mes','Calendário','calendar-days']])}</div>`;
   let body;
   if(S.cv==='lista'){
-    const chipsA=[['aud','Audiências',af.length],['atencao','Custas vencidas e vencendo',grupos.atencao.length],['abertas','Custas a pagar',grupos.abertas.length],['pagas','Custas pagas',grupos.pagas.length],['todas','Todas as custas',cv.length]];
+    const bp=baixasPend();const chipsA=[...(bp.length?[['baixas','Baixas para conferir',bp.length]]:[]),['aud','Audiências',af.length],['atencao','Custas vencidas e vencendo',grupos.atencao.length],['abertas','Custas a pagar',grupos.abertas.length],['pagas','Custas pagas',grupos.pagas.length],['todas','Todas as custas',cv.length]];
     let conteudo;
-    if(S.cf==='aud')conteudo=af.length?`<div class="ulist">${af.map(a=>aRow(a)).join('')}</div>`:`<p class="empty">Nenhuma audiência marcada.${canJ?' Para marcar, abra o processo e use "Nova audiência".':''}</p>`;
+    if(S.cf==='baixas')conteudo=bp.length?`<div class="ulist">${bp.map(c=>cRow(c)).join('')}</div>`:'<p class="empty">Nenhuma baixa para conferir.</p>';
+    else if(S.cf==='aud')conteudo=af.length?`<div class="ulist">${af.map(a=>aRow(a)).join('')}</div>`:`<p class="empty">Nenhuma audiência marcada.${canJ?' Para marcar, abra o processo e use "Nova audiência".':''}</p>`;
     else{const l=[...grupos[S.cf]].sort((a,b)=>S.cf==='pagas'?(b.pago_em||'').localeCompare(a.pago_em||''):(a.vencimento||'9').localeCompare(b.vencimento||'9'));
       conteudo=l.length?`<div class="ulist">${l.map(c=>cRow(c)).join('')}</div>`:'<p class="empty">Nenhuma custa aqui.</p>'}
     body=`<section class="card"><div class="flt-row" style="padding-bottom:14px">${chipsA.map(([k,t,n])=>`<button class="chip ${S.cf===k?'active':''}" data-cf="${k}">${t} <small>${n}</small></button>`).join('')}</div><div class="card-b" style="padding-top:0">${conteudo}</div></section>`;
@@ -476,8 +482,8 @@ function lerSujo(){const f=$('#f-proc');if(!f)return null;const v={};f.querySele
 function marcarSujo(){if(!SUJO)return;const b=$('#dirty-bar');if(b&&!b.innerHTML){b.innerHTML=`<div class="dirty">${icon('circle-alert')}<span>Você mudou os dados do processo e ainda não salvou.</span><button type="button" class="btn sm" data-sujo-desc="1">Descartar</button><button type="button" class="btn sm primary" data-sujo-salvar="1">${icon('check')}Salvar alterações</button></div>`;drawIcons()}}
 function avisarSujo(){if(!SUJO)return false;PTAB='dados';document.querySelectorAll('.pr-tabs [data-ptab]').forEach(x=>{x.classList.toggle('on',x.dataset.ptab==='dados');x.setAttribute('aria-selected',x.dataset.ptab==='dados')});document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('on',x.dataset.pane==='dados'));
   marcarSujo();const b=$('#dirty-bar .dirty');if(b){b.classList.remove('pisca');void b.offsetWidth;b.classList.add('pisca');b.scrollIntoView({block:'nearest',behavior:'smooth'})}return true}
-async function openProc(id){
-  if(id!==ABERTO){PTAB='';SUJO=null}  // outro processo: começa na primeira aba
+async function openProc(id,aba){
+  if(id!==ABERTO){PTAB=aba||'';SUJO=null}else if(aba)PTAB=aba;  // outro processo: começa na primeira aba (ou na pedida)
   ABERTO=id;
   openLayer(`${mh('Carregando...')}<div class="m-b"><div class="loading" style="min-height:200px"><span class="spin"></span></div></div>`,true);
   try{const p=await api('/api/processos/'+id);if(ABERTO===id)renderProc(p)}catch(e){toast(e.message);closeLayer(true)}
@@ -491,7 +497,11 @@ function renderProc(p){
     <div class="cbox-a">${c.link?`<a href="${esc(c.link)}" target="_blank" rel="noopener">${icon('external-link')}Boleto (link)</a>`:''}${ax.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener">${icon(a.categoria==='Comprovante'?'badge-check':'file-text')}${esc(a.categoria)}: ${esc(a.nome)}</a>`).join('')}<span class="sp"></span>
       ${isLeitura?'':`<button class="btn sm" data-anexar-custa="${c.id}" data-cat="${c.pago?'Comprovante':'Boleto'}">${icon('paperclip')}${c.pago?'Comprovante':'Boleto'}</button>`}
       ${canJ&&!c.pago?`<button class="btn sm" data-edit-custa="${c.id}">${icon('pencil')}</button>`:''}
-      ${canF?(c.pago?`<button class="btn sm" data-despagar="${c.id}">Desfazer pagamento</button>`:`<button class="btn sm primary" data-pagar="${c.id}">${icon('check')}Marcar paga</button>`):''}</div><div id="pg-${c.id}"></div></div>`}).join(''):'<p class="empty">Nenhuma custa lançada.</p>';
+      ${canF?(c.pago?`<button class="btn sm" data-despagar="${c.id}">Desfazer pagamento</button>`:c.baixa_status==='pendente'?'':`<button class="btn sm primary" data-pagar="${c.id}">${icon('check')}Marcar paga</button>`):''}
+      ${podePedirBaixa(c)?`<button class="btn sm primary" data-baixa="${c.id}">${icon('upload')}${c.baixa_status==='recusada'?'Enviar outro comprovante':'Enviar comprovante'}</button>`:''}</div>
+    ${!c.pago&&c.baixa_status==='pendente'?`<div class="bx-box">${icon('hourglass')}<div><b>Baixa solicitada</b><small>por ${esc(c.baixa_por)} em ${brDT(c.baixa_em)}${c.baixa_obs?' · '+esc(c.baixa_obs):''}</small>${canF?'<small>Confira o comprovante acima antes de responder.</small>':'<small>Aguardando o financeiro conferir o comprovante.</small>'}</div>${canF?`<div class="bx-acts"><button class="btn sm" data-bx-recusar="${c.id}">Recusar</button><button class="btn sm primary" data-bx-ok="${c.id}">${icon('check')}Confirmar baixa</button></div>`:''}</div>`:''}
+    ${!c.pago&&c.baixa_status==='recusada'?`<div class="bx-box rec">${icon('x-circle')}<div><b>Baixa recusada</b><small>${esc(c.baixa_motivo)}</small></div></div>`:''}
+    <div id="pg-${c.id}"></div></div>`}).join(''):'<p class="empty">Nenhuma custa lançada.</p>';
   const audPill=a=>a.finalizada?`<span class="cu paga">Finalizada</span>`:`<span class="cu ${a.data<HOJE?'falta':a.data===HOJE?'hoje':a.data<=addDays(HOJE,3)?'proxima':'aud'}">${a.data<HOJE?'Falta finalizar':quando(a.data)}</span>`;
   const audH=p.audiencias.length?p.audiencias.map(a=>`<div class="cbox ${a.finalizada?'aud-ok':''} ${isTrab(p)&&!a.finalizada?'is-trab':''}"><div class="cbox-h"><b>Audiência de ${esc(a.tipo.toLowerCase())}</b>${isTrab(p)?trabTag:''}${audPill(a)}<span class="v num">${brDate(a.data)}${audHora(a)}</span></div>
     ${a.local?`<div class="aud-local">${icon(/^https?:/i.test(a.local)?'video':'map-pin')}${linkOuTexto(a.local)}</div>`:''}${a.obs?`<small class="muted">${esc(a.obs)}</small>`:''}
@@ -618,6 +628,19 @@ function anexoForm(pid,cid,cat){
   </div><div class="acts"><button type="button" class="btn" data-fechar-form="${alvo.slice(1)}">Cancelar</button><button class="btn primary">${icon('upload')}Enviar</button></div></form>`;
   drawIcons();
 }
+function baixaForm(cid){
+  document.querySelectorAll('[id^="pg-"]').forEach(x=>x.innerHTML='');const box=$('#pg-'+cid);if(!box)return;
+  let nome='';try{nome=localStorage.getItem('bj-nome')||''}catch(e){}
+  box.innerHTML=`<form class="aud-fin" id="f-baixa" data-cid="${cid}"><b style="font-size:13.5px">Pedir baixa desta custa</b>
+    ${isLeitura?`<label for="bx-nome">Seu nome e loja</label><input id="bx-nome" required maxlength="80" placeholder="Ex.: Maria, financeiro Palmas" value="${esc(nome)}">`:''}
+    <label for="bx-arq">Comprovante de pagamento <span class="muted">PDF ou foto</span></label><input type="file" id="bx-arq" accept=".pdf,image/*" multiple required>
+    <label for="bx-obs">Observação <span class="muted">opcional</span></label><input id="bx-obs" maxlength="500" placeholder="Ex.: pago no dia 03/12 pelo banco do Brasil">
+    <div class="acts"><button type="button" class="btn sm" data-pg-cancel="1">Cancelar</button><button class="btn sm primary">${icon('send')}Solicitar baixa</button></div></form>`;
+  drawIcons();box.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function recusarForm(cid){const box=$('#pg-'+cid);if(!box)return;
+  box.innerHTML=`<form class="aud-fin" id="f-bx-rec" data-cid="${cid}"><label for="bx-mot">Por que a baixa foi recusada? <span class="muted">quem enviou vai ver</span></label><input id="bx-mot" required maxlength="500" placeholder="Ex.: comprovante de outra custa, valor diferente do boleto"><div class="acts"><button type="button" class="btn sm" data-pg-cancel="1">Cancelar</button><button class="btn sm danger">Recusar baixa</button></div></form>`;
+  $('#bx-mot').focus()}
 function pagarForm(cid){
   document.querySelectorAll('[id^="pg-"]').forEach(x=>x.innerHTML='');const box=$('#pg-'+cid);if(!box)return;
   box.innerHTML=`<form class="aud-fin" id="f-pagar" data-cid="${cid}"><label for="pg-arq">Comprovante de pagamento <span class="muted">opcional, pode anexar depois</span></label><input type="file" id="pg-arq" accept=".pdf,image/*"><div class="acts"><button type="button" class="btn sm" data-pg-cancel="1">Cancelar</button><button class="btn sm primary">${icon('check')}Confirmar pagamento</button></div></form>`;
@@ -779,9 +802,12 @@ document.addEventListener('click',async e=>{
   if(d.act==='novo'){openNovo(d.tipo);return}
   if(d.novotipo){openNovo(d.novotipo);return}
   if(d.open){e.preventDefault();openProc(+d.open);return}
-  if(d.pagar){const cid=+d.pagar,c=C.find(x=>x.id===cid)||(window._P&&window._P.custas.find(x=>x.id===cid));
-    if(!$('#pg-'+cid)){await openProc(c.processo_id)}  // na Agenda: abre o processo e mostra o formulário na custa
-    pagarForm(cid);return}
+  if(d.pagar||d.baixa||d.verBaixa){const cid=+(d.pagar||d.baixa||d.verBaixa),c=C.find(x=>x.id===cid)||(window._P&&window._P.custas.find(x=>x.id===cid));
+    if(!$('#pg-'+cid)||ABERTO!==c.processo_id)await openProc(c.processo_id,'agenda');  // na Agenda: abre o processo na aba das custas
+    else document.querySelector('[data-ptab="agenda"]')?.click();
+    if(d.pagar)pagarForm(cid);else if(d.baixa)baixaForm(cid);else $('#pg-'+cid)?.closest('.cbox')?.scrollIntoView({block:'center',behavior:'smooth'});return}
+  if(d.bxOk){if(!confirma(t,'Confirmar a baixa?'))return;await salvar(()=>api(`/api/custas/${d.bxOk}/baixa`,{method:'POST',body:{acao:'confirmar'}}),'Baixa confirmada: custa paga.');openProc(ABERTO);return}
+  if(d.bxRecusar){recusarForm(+d.bxRecusar);return}
   if(d.pgCancel){t.closest('form').remove();return}
   if(d.despagar){if(!confirma(t,'Desfazer?'))return;await salvar(()=>api(`/api/custas/${d.despagar}/pago`,{method:'POST',body:{pago:false}}),'Pagamento desfeito.');openProc(ABERTO);return}
   if(d.novaCusta){custaForm(+d.novaCusta);return}
@@ -868,6 +894,14 @@ document.addEventListener('submit',async e=>{
       const fd=new FormData();fd.append('data',$('#pg-data').value);fd.append('valor',v);fd.append('descricao',$('#pg-desc').value.trim());
       const arq=$('#pg-comp');[...arq.files].forEach(x=>fd.append('arquivo',x));f.querySelector('button.primary').disabled=true;
       await salvar(()=>api(`/api/processos/${f.dataset.pid}/pagamentos`,{method:'POST',body:fd}),'Pagamento lançado.');openProc(+f.dataset.pid);return}
+    if(f.id==='f-baixa'){const cid=+f.dataset.cid,arq=$('#bx-arq');if(!arq.files.length){toast('Anexe o comprovante.');return}
+      const fd=new FormData();[...arq.files].slice(0,3).forEach(x=>fd.append('arquivo',x));fd.append('obs',$('#bx-obs').value.trim());
+      if(isLeitura){const n=$('#bx-nome').value.trim();fd.append('nome',n);try{localStorage.setItem('bj-nome',n)}catch(e){}}
+      f.querySelector('button.primary').disabled=true;
+      try{await salvar(()=>api(`/api/custas/${cid}/solicitar-baixa`,{method:'POST',body:fd}),'Pedido de baixa enviado. O financeiro vai conferir.')}catch(er){f.querySelector('button.primary').disabled=false;return}
+      openProc(ABERTO);return}
+    if(f.id==='f-bx-rec'){const m=$('#bx-mot').value.trim();if(!m){toast('Escreva o motivo.');return}
+      await salvar(()=>api(`/api/custas/${f.dataset.cid}/baixa`,{method:'POST',body:{acao:'recusar',motivo:m}}),'Baixa recusada.');openProc(ABERTO);return}
     if(f.id==='f-pagar'){const cid=+f.dataset.cid,pid=window._P.id,arq=$('#pg-arq');const tem=arq&&arq.files.length;
       f.querySelector('button.primary').disabled=true;
       await salvar(async()=>{await api(`/api/custas/${cid}/pago`,{method:'POST',body:{pago:true}});if(tem)await enviarAnexo(pid,cid,'Comprovante',arq.files)},tem?'Custa paga, comprovante anexado.':'Custa marcada como paga.');openProc(pid);return}
